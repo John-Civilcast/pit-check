@@ -47,10 +47,11 @@ small{color:#9aa4af}
  <label><input type="checkbox" id="oLock" checked> Lock shape</label>
  <label>Tol ± <input type="number" id="tol" value="20" min="5" max="100"> mm</label>
  <button id="bPhoto">Use a photo</button><input type="file" id="file" accept="image/*" capture="environment" style="display:none">
- <button id="bClear">Clear marks</button>
+ <button id="bClear">Clear marks</button><button id="bSave" class="go">Save inspection</button><button id="bList">Inspections</button>
 </div>
 <div id="panel"></div>
 </div>
+<dialog id="dl2"><b>Saved inspections</b> <small>(kept on this phone)</small><div id="ilist" style="max-height:60vh;overflow:auto;margin:8px 0"></div><button id="bCopy">Copy as text</button> <button id="bX">Close</button></dialog>
 <dialog id="dlg"><b>Pit details</b><br><small>Pick a pit with exact data, or paste the NetSuite description and add the penos from the drawing.</small>
 <textarea id="desc" placeholder="Paste the pit description here"></textarea><button id="bParse">Read description</button><div id="pmsg" style="font-size:13px;margin:6px 0"></div>
 <div class="g"><div><small>Outer width (F/B)</small><input id="dw" type="number"></div><div><small>Outer length (L/R)</small><input id="dl" type="number"></div><div><small>Outer height</small><input id="dh" type="number"></div>
@@ -157,5 +158,14 @@ $('q').addEventListener('change',()=>{const v=norm($('q').value);if(!v)return;co
  else if(hit.length>1){note(hit.length+' pits match. Keep typing, or pick from the list.')}
  else{note('That code is not in the list. Use "Other pit" to enter its details.')}});
 let mode='pre';$('bMode').onclick=()=>{mode=mode==='pre'?'post':'pre';$('bMode').textContent=mode==='pre'?'Pre-pour':'Post-pour';$('bMode').classList.toggle('on',mode==='post');$('oInner').checked=(mode==='pre');fr=null;size();panel();note(mode==='post'?'Post-pour: frame the OUTER edges of the poured pit face.':'Pre-pour: frame the INNER opening of the mould.')};
+
+function recText(r){return r.code+' · '+(r.mode==='post'?'POST-POUR':'PRE-POUR')+' · '+new Date(r.t).toLocaleString('en-AU',{timeZone:'Australia/Sydney'})+'\n'+r.lines.join('\n')}
+function summarise(){const lines=[];let tot=0,ok=0,mg=0,bad=0,un=0;const ps=cur.p;['L','F','R','B'].forEach(f=>{const rs=(res[cur.code+'|'+f]||{});ps.map((p,i)=>[p,i]).filter(x=>x[0][0]===f).forEach(([p],k)=>{});
+  let k=0;ps.forEach(p=>{if(p[0]!==f)return;tot++;const r=rs[k];if(!r){un++;lines.push(FN[f]+' #'+(k+1)+' Ø'+p[1]+' @'+p[2]+'/'+p[3]+': NOT CHECKED')}else{if(r.v==='ok')ok++;else if(r.v==='mg')mg++;else bad++;lines.push(FN[f]+' #'+(k+1)+' Ø'+p[1]+' @'+p[2]+'/'+p[3]+': '+r.t)}k++})});
+ return{tot,ok,mg,bad,un,lines}}
+$('bSave').onclick=()=>{if(!cur){note('Choose a pit first.');return}const s=summarise();const L=ld('insp',[]);L.unshift({code:cur.code,mode,t:Date.now(),tot:s.tot,ok:s.ok,mg:s.mg,bad:s.bad,un:s.un,lines:s.lines});sv('insp',L.slice(0,200));note('Saved: '+s.ok+' of '+s.tot+' penos right'+(s.bad?', '+s.bad+' wrong':'')+(s.un?', '+s.un+' not checked':'')+'.')};
+function showList(){const L=ld('insp',[]);$('ilist').innerHTML=L.length?L.map(r=>'<div class="row '+(r.bad?'bad':r.mg||r.un?'mg':'ok')+'" style="display:block"><b>'+r.code+'</b> · '+(r.mode==='post'?'Post-pour':'Pre-pour')+' · '+new Date(r.t).toLocaleString('en-AU',{timeZone:'Australia/Sydney',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+'<br><small style="color:#fff">'+r.ok+' right'+(r.mg?', '+r.mg+' marginal':'')+(r.bad?', '+r.bad+' wrong':'')+(r.un?', '+r.un+' not checked':'')+' of '+r.tot+'</small><br><small>'+r.lines.map(x=>x.replace(/</g,'&lt;')).join('<br>')+'</small></div>').join(''):'<small>Nothing saved yet. Tap "Save inspection" when you finish a pit.</small>';$('dl2').showModal()}
+$('bList').onclick=showList;$('bX').onclick=()=>$('dl2').close();
+$('bCopy').onclick=async()=>{const t=ld('insp',[]).map(recText).join('\n\n');try{await navigator.clipboard.writeText(t);note('Copied.')}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();note('Copied.')}};
 panel();size();
 </script></body></html>
