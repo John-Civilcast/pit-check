@@ -33,10 +33,11 @@ dialog input{width:100%;margin:2px 0}
 small{color:#9aa4af}
 </style></head><body><div id="app">
 <div id="top">
+ <input id="q" list="dl" placeholder="Type a pit code, e.g. 51/02" autocomplete="off" style="flex:1;min-width:150px"><datalist id="dl"></datalist>
  <select id="pit"></select>
  <button id="bEdit">Pit details</button>
  <button id="bCam" class="go">Camera</button>
- <button id="bFreeze">Freeze</button>
+ <button id="bFreeze">Freeze</button><button id="bMode">Pre-pour</button>
 </div>
 <div id="faces"><button data-f="L">Left</button><button data-f="F">Front</button><button data-f="R">Right</button><button data-f="B">Back</button></div>
 <div id="stage"><video id="vid" playsinline muted autoplay></video><img id="img" alt=""><canvas id="cv"></canvas><div id="msg"></div></div>
@@ -66,6 +67,7 @@ let fr=null;/* frame in css px */
 function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}function ld(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
 const sel=$('pit');const TODAY=["EPT-167640-EL K05", "PRDTC HYD", "RPR-165595-O-1-01", "RPT-146102-A-3", "RPT-165595-D-4", "RPT-165595-M-1", "RPT-169201-Pit 1\\3", "RPT-169465-43/06", "RPT-169465-47/01", "RPT-169465-51/01", "RPT-169465-51/02", "RPT-169465-43/07", "RPT-169465-62/02", "RPT-169465-68/01"];
 const lab=c=>c+(PITS[c].ex?'  ✔':'');
+$('dl').innerHTML=Object.keys(PITS).sort().map(c=>'<option value="'+c+'">').join('');
 sel.innerHTML='<option value="">Choose a pit…</option><optgroup label="Today ('+new Date().toLocaleDateString('en-AU',{timeZone:'Australia/Sydney',day:'numeric',month:'short'})+')">'+TODAY.map(c=>'<option value="'+c+'">'+lab(c)+'</option>').join('')+'</optgroup><optgroup label="All other pits (✔ = exact peno data)">'+Object.keys(PITS).filter(c=>!TODAY.includes(c)).sort().map(c=>'<option value="'+c+'">'+lab(c)+'</option>').join('')+'</optgroup><option value="__o">Other pit (enter details)…</option>';
 function faceDims(){const w=(face==='F'||face==='B')?cur.w:cur.l;let W=w,H=cur.h,ox=0,oy=0;
  if($('oInner').checked){W=w-2*cur.wall;H=cur.h-cur.base;ox=cur.wall;oy=cur.base}return{W,H,ox,oy}}
@@ -147,5 +149,13 @@ function parseDesc(){const s=$('desc').value.replace(/[\u2018\u2019\u00a0]/g,m=>
  const hint=[];const re=/(\d+)\s*x\s*D?\s*0?(\d+)\s*mm[^,]*?(penetration|bell mouth|drain hole|wall penetration)[^,]*/gi;let q;while(q=re.exec(s))hint.push(q[0].trim());
  $('pmsg').innerHTML=(w?'Read: '+w+' × '+l+' × '+h+' mm, wall '+wall+', base '+(base==null?'?':base)+'.':'<b style="color:#f87171">Could not find the overall size in that text. Type the sizes below.</b>')+(hint.length?'<br>Description lists: '+hint.join('; ')+'. Add each one below from the drawing (face, size, across, from base).':'<br>The description lists no penos. If the drawing shows some, add them below.')}
 $('bParse').onclick=parseDesc;$('desc').addEventListener('input',()=>{if($('desc').value.length>30)parseDesc()});
+
+const norm=x=>x.toUpperCase().replace(/[\s\\]+/g,'');
+$('q').addEventListener('change',()=>{const v=norm($('q').value);if(!v)return;const ks=Object.keys(PITS);
+ let hit=ks.filter(k=>norm(k)===v);if(!hit.length)hit=ks.filter(k=>norm(k).endsWith(v));if(!hit.length)hit=ks.filter(k=>norm(k).includes(v));
+ if(hit.length===1){sel.value=hit[0];setPit(hit[0]);note(hit[0]+' loaded.');$('q').blur()}
+ else if(hit.length>1){note(hit.length+' pits match. Keep typing, or pick from the list.')}
+ else{note('That code is not in the list. Use "Other pit" to enter its details.')}});
+let mode='pre';$('bMode').onclick=()=>{mode=mode==='pre'?'post':'pre';$('bMode').textContent=mode==='pre'?'Pre-pour':'Post-pour';$('bMode').classList.toggle('on',mode==='post');$('oInner').checked=(mode==='pre');fr=null;size();panel();note(mode==='post'?'Post-pour: frame the OUTER edges of the poured pit face.':'Pre-pour: frame the INNER opening of the mould.')};
 panel();size();
 </script></body></html>
