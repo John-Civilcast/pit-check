@@ -51,7 +51,7 @@ small{color:#9aa4af}
 <div id="panel"></div>
 </div>
 <dialog id="dlg"><b>Pit details</b><br><small>Pick a pit with exact data, or paste the NetSuite description and add the penos from the drawing.</small>
-<textarea id="desc" placeholder="Paste the pit description here"></textarea><button id="bParse">Read description</button>
+<textarea id="desc" placeholder="Paste the pit description here"></textarea><button id="bParse">Read description</button><div id="pmsg" style="font-size:13px;margin:6px 0"></div>
 <div class="g"><div><small>Outer width (F/B)</small><input id="dw" type="number"></div><div><small>Outer length (L/R)</small><input id="dl" type="number"></div><div><small>Outer height</small><input id="dh" type="number"></div>
 <div><small>Wall</small><input id="dwall" type="number"></div><div><small>Base</small><input id="dbase" type="number"></div></div>
 <div id="plist"></div>
@@ -136,9 +136,14 @@ $('plist').addEventListener('click',e=>{if(e.target.dataset.rm!=null){cur.p.spli
 $('bAdd').onclick=()=>{cur.p.push(['F',200,600,300]);plist()};
 $('bEdit').onclick=()=>{if(!cur){note('Choose a pit first.');return}openDlg()};
 $('bDone').onclick=()=>{cur.w=+$('dw').value||cur.w;cur.l=+$('dl').value||cur.l;cur.h=+$('dh').value||cur.h;cur.wall=+$('dwall').value||0;cur.base=$('dbase').value===''?cur.base:+$('dbase').value;$('dlg').close();fr=null;size();panel()};
-$('bParse').onclick=()=>{const s=$('desc').value;let m;
- if(m=s.match(/o'all dim'?s?\.?\s*(\d+)\s*x\s*(\d+)\s*x\s*(\d+)\s*mmH/i)){$('dw').value=m[1];$('dl').value=m[2];$('dh').value=m[3]}
- if(m=s.match(/(\d+)\s*mm\s*thk walls/i))$('dwall').value=m[1];
- if(m=s.match(/(\d+)\s*mm\s*thk base/i))$('dbase').value=m[1];else if(/Riser/i.test(s))$('dbase').value=0}
+function parseDesc(){const s=$('desc').value.replace(/[\u2018\u2019\u00a0]/g,m=>m==='\u00a0'?' ':"'");let w,l,h,wall,base,out=[];let m;
+ if(m=s.match(/(\d+)\s*mm\s*thk\s*walls?/i))wall=+m[1];
+ if(m=s.match(/(\d+)\s*mm\s*thk\s*base/i))base=+m[1];else if(/Riser/i.test(s))base=0;
+ if(m=s.match(/(\d{3,4})\s*x\s*(\d{3,4})\s*x\s*(\d{3,4})\s*mm\s*H/i)){w=+m[1];l=+m[2];h=+m[3]}
+ else if((m=s.match(/(\d{3,4})\s*x\s*(\d{3,4})\s*mm\s*C\/O\s*x\s*(\d{3,4})\s*mm\s*D/i))&&wall!=null){w=+m[1]+2*wall;l=+m[2]+2*wall;h=+m[3]+(base||0)}
+ if(w){$('dw').value=w;$('dl').value=l;$('dh').value=h}if(wall!=null)$('dwall').value=wall;if(base!=null)$('dbase').value=base;
+ const hint=[];const re=/(\d+)\s*x\s*D?\s*0?(\d+)\s*mm[^,]*?(penetration|bell mouth|drain hole|wall penetration)[^,]*/gi;let q;while(q=re.exec(s))hint.push(q[0].trim());
+ $('pmsg').innerHTML=(w?'Read: '+w+' × '+l+' × '+h+' mm, wall '+wall+', base '+(base==null?'?':base)+'.':'<b style="color:#f87171">Could not find the overall size in that text. Type the sizes below.</b>')+(hint.length?'<br>Description lists: '+hint.join('; ')+'. Add each one below from the drawing (face, size, across, from base).':'<br>The description lists no penos. If the drawing shows some, add them below.')}
+$('bParse').onclick=parseDesc;$('desc').addEventListener('input',()=>{if($('desc').value.length>30)parseDesc()});
 panel();size();
 </script></body></html>
