@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en-AU"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Civilcast Pit Check – Live camera</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:#111;color:#eee;font:15px/1.35 system-ui,Segoe UI,Aptos,sans-serif;overflow:hidden}
+#app{display:flex;flex-direction:column;height:100%;height:100dvh}
+#top{padding:8px;background:#1b1f24;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+select,input,button,textarea{font:inherit;color:#eee;background:#2a3038;border:1px solid #454d57;border-radius:8px;padding:7px 9px}
+button{cursor:pointer}button.on{background:#e8710a;border-color:#e8710a;color:#fff}
+button.go{background:#1a7f37;border-color:#1a7f37}
+#pit{flex:1;min-width:150px}
+#faces{display:flex;gap:6px;padding:0 8px 8px;background:#1b1f24}
+#faces button{flex:1;padding:9px 0;font-weight:700}
+#stage{position:relative;flex:1;min-height:0;background:#000;touch-action:none}
+#vid,#img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#img{display:none}
+#cv{position:absolute;inset:0;width:100%;height:100%}
+#msg{position:absolute;left:10px;right:10px;top:10px;background:#000b;padding:8px 10px;border-radius:8px;font-size:13px;display:none}
+#bar{display:flex;gap:6px;padding:6px 8px;background:#1b1f24;flex-wrap:wrap;align-items:center}
+#bar label{font-size:13px;display:flex;gap:4px;align-items:center}
+#bar input[type=number]{width:62px}
+#panel{background:#15181c;max-height:34%;overflow:auto;padding:8px;font-size:14px}
+.row{display:flex;gap:8px;align-items:center;padding:5px 6px;border-radius:6px;margin-bottom:3px;background:#20252b}
+.row b{min-width:28px}
+.ok{background:#14532d}.mg{background:#7a5a00}.bad{background:#7f1d1d}
+.tag{margin-left:auto;font-weight:700}
+dialog{background:#1b1f24;color:#eee;border:1px solid #454d57;border-radius:12px;max-width:94vw;width:520px;padding:12px}
+dialog textarea{width:100%;height:70px}
+dialog input{width:100%;margin:2px 0}
+.g{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+small{color:#9aa4af}
+</style></head><body><div id="app">
+<div id="top">
+ <select id="pit"></select>
+ <button id="bEdit">Pit details</button>
+ <button id="bCam" class="go">Camera</button>
+ <button id="bFreeze">Freeze</button>
+</div>
+<div id="faces"><button data-f="L">Left</button><button data-f="F">Front</button><button data-f="R">Right</button><button data-f="B">Back</button></div>
+<div id="stage"><video id="vid" playsinline muted autoplay></video><img id="img" alt=""><canvas id="cv"></canvas><div id="msg"></div></div>
+<div id="bar">
+ <label><input type="checkbox" id="oInner" checked> Frame = inner opening</label>
+ <label><input type="checkbox" id="oTop" checked> Base edge at top (poured upside down)</label>
+ <label><input type="checkbox" id="oLock" checked> Lock shape</label>
+ <label>Tol ± <input type="number" id="tol" value="20" min="5" max="100"> mm</label>
+ <button id="bPhoto">Use a photo</button><input type="file" id="file" accept="image/*" capture="environment" style="display:none">
+ <button id="bClear">Clear marks</button>
+</div>
+<div id="panel"></div>
+</div>
+<dialog id="dlg"><b>Pit details</b><br><small>Pick a pit with exact data, or paste the NetSuite description and add the penos from the drawing.</small>
+<textarea id="desc" placeholder="Paste the pit description here"></textarea><button id="bParse">Read description</button>
+<div class="g"><div><small>Outer width (F/B)</small><input id="dw" type="number"></div><div><small>Outer length (L/R)</small><input id="dl" type="number"></div><div><small>Outer height</small><input id="dh" type="number"></div>
+<div><small>Wall</small><input id="dwall" type="number"></div><div><small>Base</small><input id="dbase" type="number"></div></div>
+<div id="plist"></div>
+<button id="bAdd">+ Add peno</button> <button id="bDone" class="go">Done</button></dialog>
+<script>
+const PITS={"EPT-167640-EL J10":{"w":900,"l":900,"h":850,"wall":155,"base":150,"p":[["L",120,545,250],["L",120,355,250],["F",120,355,250],["F",120,545,250],["R",120,545,250],["R",120,355,250]]},"EPT-164929-CPB153":{"w":1440,"l":1440,"h":1095,"wall":120,"base":120,"p":[["L",165,1020,670],["L",165,820,670],["L",165,620,670],["F",165,1020,670],["F",165,420,670],["F",165,1220,670],["F",165,820,670],["F",165,620,670],["F",165,820,470],["F",165,620,470],["R",165,620,670],["R",165,420,670],["R",165,820,670],["R",110,720,190],["B",165,1220,670],["B",165,1020,670],["B",165,820,670]]},"RPT-146102-B-3":{"w":1200,"l":1200,"h":876,"wall":150,"base":150,"p":[["F",200,600,225],["R",200,600,265],["R",100,850,330],["R",100,290,230]]},"EPT-167640-EL K04":{"w":900,"l":900,"h":850,"wall":155,"base":150,"p":[["F",120,355,250],["F",120,545,250],["R",120,545,250],["R",120,355,250]]},"RPT-146102-I-3":{"w":1200,"l":1200,"h":876,"wall":150,"base":150,"p":[["F",200,600,225],["R",200,600,265],["R",100,850,350],["R",100,290,230]]},"RPT-146102-M-3":{"w":1200,"l":1200,"h":876,"wall":150,"base":150,"p":[["F",200,600,225],["R",200,600,265],["R",100,850,350],["R",100,290,230]]},"RPT-168585-PR 1":{"w":1200,"l":1200,"h":800,"wall":150,"base":0,"p":[]},"EPT-167640-EL J07":{"w":900,"l":900,"h":850,"wall":155,"base":150,"p":[["F",120,355,250],["F",120,545,250],["R",120,545,250],["R",120,355,250]]},"RPT-146102-H-3":{"w":1200,"l":1200,"h":961,"wall":150,"base":150,"p":[["F",200,600,225],["R",200,600,265],["R",100,290,230],["R",100,850,435]]},"EPT-167640-EL G02":{"w":900,"l":900,"h":850,"wall":155,"base":150,"p":[["L",120,545,250],["L",120,355,250],["F",170,325,275],["F",170,575,275],["R",120,545,250],["R",120,355,250],["B",120,355,250],["B",120,545,250]]},"EPT-167640-EL K05":{"w":900,"l":900,"h":850,"wall":155,"base":150,"p":[["F",120,355,250],["F",120,545,250],["R",120,545,250],["R",120,355,250]]},"EPT-167640-EL K06":{"w":900,"l":900,"h":850,"wall":155,"base":150,"p":[["L",120,545,250],["L",120,355,250],["F",170,575,275],["F",170,325,275],["R",120,545,250],["R",120,355,250],["B",170,325,275],["B",170,575,275]]},"EPT-167640-EL K07":{"w":900,"l":900,"h":850,"wall":155,"base":150,"p":[["L",120,545,250],["L",120,355,250],["F",170,325,275],["F",170,575,275],["R",120,545,250],["R",120,355,250],["B",120,355,250],["B",120,545,250]]},"RPT-169465-62/05":{"w":1800,"l":1200,"h":1850,"wall":150,"base":150,"p":[]},"EPT-167640-EL K08":{"w":900,"l":900,"h":850,"wall":155,"base":150,"p":[["L",120,545,250],["L",120,355,250],["F",120,355,250],["F",120,545,250],["R",120,545,250],["R",120,355,250]]},"RPT-170034-X02/09":{"w":1120,"l":920,"h":1484,"wall":110,"base":120,"p":[]},"RPT-170034-X02/10":{"w":1120,"l":920,"h":1218,"wall":110,"base":120,"p":[]},"EPT-167640-EL K09":{"w":900,"l":900,"h":850,"wall":155,"base":150,"p":[["F",120,355,250],["F",120,545,250],["R",120,545,250],["R",120,355,250]]},"RPT-170034-X01/20":{"w":1120,"l":920,"h":1483,"wall":110,"base":120,"p":[]},"RPT-146102-A-3":{"w":1200,"l":1200,"h":938,"wall":150,"base":150,"p":[["R",200,600,265],["R",100,290,230],["R",100,850,382],["F",200,600,225]]}};
+const FN={L:'Left',F:'Front',R:'Right',B:'Back'};
+let cur=null,face='F',stream=null,frozen=false,marks={},res={};
+const $=id=>document.getElementById(id);
+const cv=$('cv'),g=cv.getContext('2d'),stage=$('stage');
+let fr=null;/* frame in css px */
+function sv(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}function ld(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}}
+const sel=$('pit');sel.innerHTML='<option value="">Choose a pit…</option>'+Object.keys(PITS).sort().map(c=>'<option>'+c+'</option>').join('')+'<option value="__o">Other pit (enter details)…</option>';
+function faceDims(){const w=(face==='F'||face==='B')?cur.w:cur.l;let W=w,H=cur.h,ox=0,oy=0;
+ if($('oInner').checked){W=w-2*cur.wall;H=cur.h-cur.base;ox=cur.wall;oy=cur.base}return{W,H,ox,oy}}
+function pens(){return(cur?cur.p:[]).filter(p=>p[0]===face)}
+function resetFrame(){const r=stage.getBoundingClientRect();if(!cur)return;const d=faceDims();const asp=d.W/d.H;let w=r.width*.8,h=w/asp;if(h>r.height*.8){h=r.height*.8;w=h*asp}fr={x:(r.width-w)/2,y:(r.height-h)/2,w,h}}
+function size(){const r=stage.getBoundingClientRect();cv.width=r.width*devicePixelRatio;cv.height=r.height*devicePixelRatio;g.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);if(!fr)resetFrame();draw()}
+addEventListener('resize',()=>{fr=null;size()});
+function m2p(xm,hm){const d=faceDims();const sx=fr.w/d.W,sy=fr.h/d.H;const x=fr.x+(xm-d.ox)*sx;const y=$('oTop').checked?fr.y+(hm-d.oy)*sy:fr.y+fr.h-(hm-d.oy)*sy;return[x,y,sx,sy]}
+function p2m(px,py){const d=faceDims();const sx=fr.w/d.W,sy=fr.h/d.H;const xm=(px-fr.x)/sx+d.ox;const hm=($('oTop').checked?(py-fr.y)/sy:(fr.h-(py-fr.y))/sy)+d.oy;return[xm,hm,sx,sy]}
+function tol(){return Math.max(5,+$('tol').value||20)}
+function key(){return cur.code+'|'+face}
+function draw(){const r=stage.getBoundingClientRect();g.clearRect(0,0,r.width,r.height);if(!cur||!fr)return;
+ g.lineWidth=2;g.strokeStyle='#ffd400';g.strokeRect(fr.x,fr.y,fr.w,fr.h);
+ g.fillStyle='#ffd400';g.font='12px sans-serif';const d=faceDims();
+ g.fillText(FN[face]+' view · '+Math.round(d.W)+' × '+Math.round(d.H)+' mm'+($('oInner').checked?' (inner)':' (outer)'),fr.x+4,fr.y-5<12?fr.y+14:fr.y-5);
+ g.fillText($('oTop').checked?'base edge ▲':'base edge ▼',fr.x+fr.w-82,$('oTop').checked?fr.y+14:fr.y+fr.h-6);
+ [[fr.x,fr.y],[fr.x+fr.w,fr.y+fr.h]].forEach(c=>{g.beginPath();g.arc(c[0],c[1],13,0,7);g.fillStyle='#ffd400cc';g.fill()});
+ pens().forEach((p,i)=>{const[x,y,sx,sy]=m2p(p[2],p[3]);const rr=p[1]/2*sx;const st=(res[key()]||{})[i];
+  g.lineWidth=3;g.strokeStyle=st?(st.v==='ok'?'#22c55e':st.v==='mg'?'#f59e0b':'#ef4444'):'#00e5ff';g.beginPath();g.arc(x,y,Math.max(rr,5),0,7);g.stroke();
+  g.beginPath();g.moveTo(x-9,y);g.lineTo(x+9,y);g.moveTo(x,y-9);g.lineTo(x,y+9);g.stroke();
+  g.fillStyle='#00e5ff';g.fillText('Ø'+p[1]+' #'+(i+1),x+rr+4,y-4)});
+ (marks[key()]||[]).forEach(m=>{g.strokeStyle='#ff4dff';g.lineWidth=2;g.beginPath();g.arc(m.px,m.py,7,0,7);g.stroke();if(m.ex){g.beginPath();g.moveTo(m.px,m.py);g.lineTo(m.ex,m.ey);g.stroke()}})}
+function panel(){if(!cur){$('panel').innerHTML='<small>Choose a pit, point the camera square-on at one face, then drag the two yellow corners onto the visible edges of that face. The cyan rings show where the drawing puts each peno. Tap the middle of the real peno to check it; tap its edge as well to check the size.</small>';return}
+ const ps=pens();let h='<small>'+cur.code+(cur.code in PITS?' · exact drawing data':' · entered by hand')+' · '+FN[face]+' face: '+ps.length+' peno'+(ps.length==1?'':'s')+'</small>';
+ if(!ps.length)h+='<div class="row">No penos on this face.</div>';
+ ps.forEach((p,i)=>{const s=(res[key()]||{})[i];h+='<div class="row '+(s?s.v:'')+'"><b>#'+(i+1)+'</b>Ø'+p[1]+' · '+p[2]+' across · '+p[3]+' from base<span class="tag">'+(s?s.t:'tap it')+'</span></div>'});
+ $('panel').innerHTML=h}
+function note(t){const m=$('msg');m.textContent=t;m.style.display=t?'block':'none';clearTimeout(note.t);if(t)note.t=setTimeout(()=>m.style.display='none',5000)}
+/* gestures */
+let drag=null,pend=null;
+stage.addEventListener('pointerdown',e=>{if(!cur||!fr)return;const r=stage.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;stage.setPointerCapture(e.pointerId);
+ const c1=[fr.x,fr.y],c2=[fr.x+fr.w,fr.y+fr.h];
+ if(Math.hypot(x-c1[0],y-c1[1])<28)drag={t:'tl',x,y,s:{...fr}};else if(Math.hypot(x-c2[0],y-c2[1])<28)drag={t:'br',x,y,s:{...fr}};else drag={t:'tap',x,y,x0:x,y0:y,s:{...fr},mv:0}});
+stage.addEventListener('pointermove',e=>{if(!drag)return;const r=stage.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,dx=x-drag.x,dy=y-drag.y,s=drag.s;
+ const lock=$('oLock').checked,asp=s.w/s.h;
+ if(drag.t==='tl'){let nx=s.x+dx,ny=s.y+dy,nw=s.x+s.w-nx,nh=s.y+s.h-ny;if(lock){nh=nw/asp;ny=s.y+s.h-nh}if(nw>30&&nh>30)fr={x:nx,y:ny,w:nw,h:nh}}
+ else if(drag.t==='br'){let nw=s.w+dx,nh=s.h+dy;if(lock)nh=nw/asp;if(nw>30&&nh>30)fr={x:s.x,y:s.y,w:nw,h:nh}}
+ else if(drag.t==='tap'){if(Math.hypot(x-drag.x0,y-drag.y0)>8)drag.mv=1;if(drag.mv)fr={x:s.x+(x-drag.x0),y:s.y+(y-drag.y0),w:s.w,h:s.h}}
+ draw()});
+stage.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;if(d.t==='tap'&&!d.mv)tapAt(d.x0,d.y0)});
+function tapAt(px,py){if(pend){const pp=pens()[pend.i];const rp=pp[1]/2*(fr.w/faceDims().W);const dd=Math.hypot(px-pend.px,py-pend.py);if(dd<6||dd>Math.max(rp*2.5,40))pend=null}
+ if(pend){const m=pend;pend=null;m.ex=px;m.ey=py;const[,,sx]=p2m(px,py);const dia=2*Math.hypot(px-m.px,py-m.py)/sx;judge(m,dia);draw();return}
+ const[xm,hm]=p2m(px,py);const ps=pens();if(!ps.length){note('No penos listed on this face.');return}
+ let bi=-1,bd=1e9;ps.forEach((p,i)=>{const dd=Math.hypot(p[2]-xm,p[3]-hm);if(dd<bd){bd=dd;bi=i}});
+ const m={px,py,xm,hm,i:bi,face};(marks[key()]=marks[key()]||[]).push(m);pend=m;judge(m,null);draw();
+ note('Tap the edge of the peno as well to check its size.')}
+function judge(m,dia){const p=pens()[m.i];const dx=m.xm-p[2],dy=m.hm-p[3];const dev=Math.max(Math.abs(dx),Math.abs(dy));const T=tol();
+ let v=dev<=T?'ok':dev<=2*T?'mg':'bad';let t=Math.round(m.xm)+'/'+Math.round(m.hm)+' (off '+Math.round(dx)+', '+Math.round(dy)+')';
+ if(dia!=null){const dd=dia-p[1];const DT=Math.max(10,T);t+=' · Ø'+Math.round(dia);if(Math.abs(dd)>2*DT)v='bad';else if(Math.abs(dd)>DT&&v==='ok')v='mg'}
+ t=(v==='ok'?'RIGHT SPOT ':v==='mg'?'MARGINAL ':'WRONG ')+t;
+ (res[key()]=res[key()]||{})[m.i]={v,t};sv('res|'+cur.code,res);panel()}
+/* UI */
+document.querySelectorAll('#faces button').forEach(b=>b.onclick=()=>{face=b.dataset.f;pend=null;document.querySelectorAll('#faces button').forEach(x=>x.classList.toggle('on',x===b));fr=null;size();panel()});
+['oInner','oTop','oLock','tol'].forEach(i=>$(i).onchange=()=>{if(i!=='oLock'&&i!=='tol')fr=null;size();panel()});
+$('bClear').onclick=()=>{if(!cur)return;delete marks[key()];delete res[key()];pend=null;sv('res|'+cur.code,res);draw();panel()};
+$('bFreeze').onclick=()=>{frozen=!frozen;const v=$('vid');if(frozen){v.pause();$('bFreeze').classList.add('on');$('bFreeze').textContent='Resume'}else{v.play();$('bFreeze').classList.remove('on');$('bFreeze').textContent='Freeze'}};
+async function cam(){try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}},audio:false});const v=$('vid');v.srcObject=stream;$('img').style.display='none';v.style.display='block';await v.play();$('bCam').textContent='Camera on';note('Camera on. Stand square-on to the face.')}catch(e){note('Camera blocked ('+(e.name||'error')+'). Allow the camera for this site in the browser, or use "Use a photo".')}}
+$('bCam').onclick=cam;
+$('bPhoto').onclick=()=>$('file').click();
+$('file').onchange=e=>{const f=e.target.files[0];if(!f)return;const u=URL.createObjectURL(f);const im=$('img');im.src=u;im.style.display='block';$('vid').style.display='none';note('Photo loaded. Drag the corners onto the face, then tap the penos.')};
+function setPit(c){if(c==='__o'){cur={code:'OTHER',w:900,l:900,h:900,wall:150,base:150,p:[]};ld0();openDlg();return}
+ if(!c){cur=null;fr=null;size();panel();return}
+ cur=JSON.parse(JSON.stringify(PITS[c]));cur.code=c;ld0();fr=null;size();panel()}
+function ld0(){res=ld('res|'+cur.code,{});marks={}}
+sel.onchange=()=>setPit(sel.value);
+function openDlg(){$('dw').value=cur.w;$('dl').value=cur.l;$('dh').value=cur.h;$('dwall').value=cur.wall;$('dbase').value=cur.base;plist();$('dlg').showModal()}
+function plist(){$('plist').innerHTML=cur.p.map((p,i)=>'<div class="row"><select data-i="'+i+'" data-k="0">'+['L','F','R','B'].map(f=>'<option'+(f===p[0]?' selected':'')+' value="'+f+'">'+FN[f]+'</option>').join('')+'</select><input type="number" data-i="'+i+'" data-k="1" value="'+p[1]+'" placeholder="Ø"><input type="number" data-i="'+i+'" data-k="2" value="'+p[2]+'" placeholder="across"><input type="number" data-i="'+i+'" data-k="3" value="'+p[3]+'" placeholder="from base"><button data-rm="'+i+'">✕</button></div>').join('')||'<small>No penos yet.</small>'}
+$('plist').addEventListener('input',e=>{const t=e.target;if(t.dataset.k){cur.p[+t.dataset.i][+t.dataset.k]=t.dataset.k==='0'?t.value:+t.value}});
+$('plist').addEventListener('click',e=>{if(e.target.dataset.rm!=null){cur.p.splice(+e.target.dataset.rm,1);plist()}});
+$('bAdd').onclick=()=>{cur.p.push(['F',200,600,300]);plist()};
+$('bEdit').onclick=()=>{if(!cur){note('Choose a pit first.');return}openDlg()};
+$('bDone').onclick=()=>{cur.w=+$('dw').value||cur.w;cur.l=+$('dl').value||cur.l;cur.h=+$('dh').value||cur.h;cur.wall=+$('dwall').value||0;cur.base=$('dbase').value===''?cur.base:+$('dbase').value;$('dlg').close();fr=null;size();panel()};
+$('bParse').onclick=()=>{const s=$('desc').value;let m;
+ if(m=s.match(/o'all dim'?s?\.?\s*(\d+)\s*x\s*(\d+)\s*x\s*(\d+)\s*mmH/i)){$('dw').value=m[1];$('dl').value=m[2];$('dh').value=m[3]}
+ if(m=s.match(/(\d+)\s*mm\s*thk walls/i))$('dwall').value=m[1];
+ if(m=s.match(/(\d+)\s*mm\s*thk base/i))$('dbase').value=m[1];else if(/Riser/i.test(s))$('dbase').value=0}
+panel();size();
+</script></body></html>
