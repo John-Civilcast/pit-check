@@ -85,10 +85,10 @@ function draw(){const r=stage.getBoundingClientRect();g.clearRect(0,0,r.width,r.
   g.lineWidth=3;g.strokeStyle=st?(st.v==='ok'?'#22c55e':st.v==='mg'?'#f59e0b':'#ef4444'):'#00e5ff';g.beginPath();g.arc(x,y,Math.max(rr,5),0,7);g.stroke();
   g.beginPath();g.moveTo(x-9,y);g.lineTo(x+9,y);g.moveTo(x,y-9);g.lineTo(x,y+9);g.stroke();
   g.fillStyle='#00e5ff';g.fillText('Ø'+p[1]+' #'+(i+1),x+rr+4,y-4)});
- (marks[key()]||[]).forEach(m=>{g.strokeStyle='#ff4dff';g.lineWidth=2;g.beginPath();g.arc(m.px,m.py,7,0,7);g.stroke();if(m.ex){g.beginPath();g.moveTo(m.px,m.py);g.lineTo(m.ex,m.ey);g.stroke()}})}
-function panel(){if(!cur){$('panel').innerHTML='<small>Choose a pit, point the camera square-on at one face, then drag the two yellow corners onto the visible edges of that face. The cyan rings show where the drawing puts each peno. Tap the middle of the real peno to check it; tap its edge as well to check the size.</small>';return}
+ (marks[key()]||[]).forEach(m=>{g.strokeStyle='#ff4dff';g.lineWidth=2;g.beginPath();g.arc(m.px,m.py,7,0,7);g.stroke();if(m.lbl){g.fillStyle='#ff4dff';g.fillText(m.lbl,Math.min(m.px+10,fr.x+fr.w-130),m.py-8)}if(m.ex){g.beginPath();g.moveTo(m.px,m.py);g.lineTo(m.ex,m.ey);g.stroke()}})}
+function panel(){if(!cur){$('panel').innerHTML='<small>1) Choose a pit (or Other pit). 2) Tap Camera. 3) Pick a face. 4) Drag the two yellow corners onto the visible edges of that face. The cyan rings show where the drawing puts each peno. Tap the middle of the real peno to check it; tap its edge as well to check the size. Point the camera square-on at one face, then drag the two yellow corners onto the visible edges of that face. The cyan rings show where the drawing puts each peno. Tap the middle of the real peno to check it; tap its edge as well to check the size.</small>';return}
  const ps=pens();let h='<small>'+cur.code+(cur.code in PITS?' · exact drawing data':' · entered by hand')+' · '+FN[face]+' face: '+ps.length+' peno'+(ps.length==1?'':'s')+'</small>';
- if(!ps.length)h+='<div class="row">No penos on this face.</div>';
+ if(!ps.length)h+='<div class="row">No penos listed on this face. Tap anywhere on the picture to read that spot in mm, or add penos under Pit details.</div>';
  ps.forEach((p,i)=>{const s=(res[key()]||{})[i];h+='<div class="row '+(s?s.v:'')+'"><b>#'+(i+1)+'</b>Ø'+p[1]+' · '+p[2]+' across · '+p[3]+' from base<span class="tag">'+(s?s.t:'tap it')+'</span></div>'});
  $('panel').innerHTML=h}
 function note(t){const m=$('msg');m.textContent=t;m.style.display=t?'block':'none';clearTimeout(note.t);if(t)note.t=setTimeout(()=>m.style.display='none',5000)}
@@ -106,7 +106,7 @@ stage.addEventListener('pointermove',e=>{if(!drag)return;const r=stage.getBoundi
 stage.addEventListener('pointerup',e=>{if(!drag)return;const d=drag;drag=null;if(d.t==='tap'&&!d.mv)tapAt(d.x0,d.y0)});
 function tapAt(px,py){if(pend){const pp=pens()[pend.i];const rp=pp[1]/2*(fr.w/faceDims().W);const dd=Math.hypot(px-pend.px,py-pend.py);if(dd<6||dd>Math.max(rp*2.5,40))pend=null}
  if(pend){const m=pend;pend=null;m.ex=px;m.ey=py;const[,,sx]=p2m(px,py);const dia=2*Math.hypot(px-m.px,py-m.py)/sx;judge(m,dia);draw();return}
- const[xm,hm]=p2m(px,py);const ps=pens();if(!ps.length){note('No penos listed on this face.');return}
+ const[xm,hm]=p2m(px,py);const ps=pens();if(!ps.length){const m={px,py,xm,hm,lbl:Math.round(xm)+' across, '+Math.round(hm)+' from base'};marks[key()]=[m];draw();note('No penos listed on this face, so this just reads the position: '+m.lbl+' (mm). Add penos in Pit details to check them.');return}
  let bi=-1,bd=1e9;ps.forEach((p,i)=>{const dd=Math.hypot(p[2]-xm,p[3]-hm);if(dd<bd){bd=dd;bi=i}});
  const m={px,py,xm,hm,i:bi,face};(marks[key()]=marks[key()]||[]).push(m);pend=m;judge(m,null);draw();
  note('Tap the edge of the peno as well to check its size.')}
